@@ -33,7 +33,7 @@ app.get('/api/model-funds', async (req, res) => {
 // Update model fund allocation
 app.put('/api/model-funds', async (req, res) => {
   const { funds } = req.body; // Array of { fund_id, allocation_pct }
-  
+
   const total = funds.reduce((sum, f) => sum + parseFloat(f.allocation_pct), 0);
   if (Math.abs(total - 100) > 0.01) {
     return res.status(400).json({ error: 'Total allocation must be exactly 100%' });
@@ -65,7 +65,7 @@ app.get('/api/portfolio/:client_id', async (req, res) => {
 
     // Calculate Rebalancing Logic
     const totalValue = holdings.reduce((sum, h) => sum + h.current_value, 0);
-    
+
     // Map holdings for easy access
     const holdingsMap = holdings.reduce((acc, h) => {
       acc[h.fund_id] = h;
@@ -78,7 +78,7 @@ app.get('/api/portfolio/:client_id', async (req, res) => {
       const currentPct = (currentValue / totalValue) * 100;
       const targetPct = mf.allocation_pct;
       const drift = targetPct - currentPct;
-      
+
       // Amount to buy/sell = (target % - current %) x total portfolio value / 100
       const amount = (drift / 100) * totalValue;
       const action = amount > 0 ? 'BUY' : 'SELL';
@@ -143,7 +143,7 @@ app.post('/api/rebalance/save', async (req, res) => {
         (session_id, fund_id, fund_name, action, amount, current_pct, target_pct, post_rebalance_pct, is_model_fund) 
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
-          sessionId, item.fund_id, item.fund_name, item.action, item.amount, 
+          sessionId, item.fund_id, item.fund_name, item.action, item.amount,
           item.current_pct, item.target_pct, item.post_rebalance_pct, item.is_model_fund ? 1 : 0
         ]
       );
@@ -165,13 +165,13 @@ app.post('/api/rebalance/apply', async (req, res) => {
 
     // Get rebalance items for this session
     const items = await db.all('SELECT * FROM rebalance_items WHERE session_id = ?', session_id);
-    
+
     // Update or Insert into client_holdings
     for (const item of items) {
       if (item.action === 'REVIEW') continue;
 
       const currentHolding = await db.get('SELECT * FROM client_holdings WHERE client_id = ? AND fund_id = ?', [client_id, item.fund_id]);
-      
+
       const session = await db.get('SELECT portfolio_value FROM rebalance_sessions WHERE session_id = ?', session_id);
       const totalValue = session.portfolio_value;
       const targetValue = (item.target_pct / 100) * totalValue;
@@ -206,6 +206,20 @@ app.get('/api/rebalance/session/:session_id', async (req, res) => {
     const session = await db.get('SELECT * FROM rebalance_sessions WHERE session_id = ?', req.params.session_id);
     const items = await db.all('SELECT * FROM rebalance_items WHERE session_id = ?', req.params.session_id);
     res.json({ ...session, items });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Get rebalance history for a client
+app.get('/api/rebalance/history/:client_id', async (req, res) => {
+  try {
+    const db = await getDb();
+    const history = await db.all(
+      'SELECT * FROM rebalance_sessions WHERE client_id = ? ORDER BY created_at DESC',
+      req.params.client_id
+    );
+    res.json(history);
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
